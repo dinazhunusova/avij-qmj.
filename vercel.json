@@ -103,6 +103,16 @@
   },
   {
    "source": "/(.*)",
+   "has": [
+    {
+     "type": "host",
+     "value": "alpysbayeva-qmj.vercel.app"
+    }
+   ],
+   "destination": "/alpysbayeva/$1"
+  },
+  {
+   "source": "/(.*)",
    "destination": "/sharapatova/$1"
   }
  ]
