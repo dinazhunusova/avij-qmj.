@@ -227,6 +227,7 @@ var DOCX = (function () {
   // run: string or {t, b, i, sz, color, sub, sup}
   function runXml(r) {
     if (typeof r === 'string') r = { t: r };
+    if (r.link) return '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> HYPERLINK "' + esc(r.link) + '" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">' + esc(r.t) + '</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
     var pr = '';
     if (r.b) pr += '<w:b/>';
     if (r.i) pr += '<w:i/>';
@@ -245,11 +246,12 @@ var DOCX = (function () {
   // Supports inline markup: **bold**, _{sub}, ^{sup}
   function parseRuns(s, base) {
     base = base || {};
-    var out = [], re = /(\*\*[^*]+\*\*|_\{[^}]+\}|\^\{[^}]+\})/g, last = 0, m;
+    var out = [], re = /(\*\*[^*]+\*\*|_\{[^}]+\}|\^\{[^}]+\}|\[\[[^\]|]+\|[^\]]+\]\])/g, last = 0, m;
     while ((m = re.exec(s))) {
       if (m.index > last) out.push(Object.assign({}, base, { t: s.slice(last, m.index) }));
       var tok = m[0];
-      if (tok[0] === '*') out.push(Object.assign({}, base, { t: tok.slice(2, -2), b: true }));
+      if (tok[0] === '[') { var lk = tok.slice(2, -2).split('|'); out.push(Object.assign({}, base, { t: lk.slice(1).join('|'), link: lk[0] })); }
+      else if (tok[0] === '*') out.push(Object.assign({}, base, { t: tok.slice(2, -2), b: true }));
       else if (tok[0] === '_') out.push(Object.assign({}, base, { t: tok.slice(2, -1), sub: true }));
       else out.push(Object.assign({}, base, { t: tok.slice(2, -1), sup: true }));
       last = m.index + tok.length;
@@ -268,7 +270,7 @@ var DOCX = (function () {
     pp += '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 60 : o.after) + '"/>';
     if (o.ind) pp += '<w:ind w:left="' + o.ind + '"/>';
     if (o.align) pp += '<w:jc w:val="' + o.align + '"/>';
-    if (o.shade) pp += '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shade + '"/>';
+    if (false) pp += '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shade + '"/>';
     return '<w:p><w:pPr>' + pp + '</w:pPr>' + runs.map(runXml).join('') + '</w:p>';
   }
   Doc.prototype.p = function (c, o) { this.body.push(pXml(c, o)); return this; };
@@ -285,7 +287,7 @@ var DOCX = (function () {
     else paras.push(pXml(c == null ? '' : String(c), { b: co.b || opt.b, after: 40, align: co.align || opt.align, sz: co.sz }));
     var tcp = '<w:tcW w:w="' + w + '" w:type="dxa"/>';
     if (co.span) tcp += '<w:gridSpan w:val="' + co.span + '"/>';
-    var fill = co.fill || opt.fill;
+    var fill = null;
     if (fill) tcp += '<w:shd w:val="clear" w:color="auto" w:fill="' + fill + '"/>';
     tcp += '<w:vAlign w:val="' + (co.valign || 'top') + '"/>';
     return '<w:tc><w:tcPr>' + tcp + '</w:tcPr>' + paras.join('') + '</w:tc>';
@@ -360,13 +362,14 @@ var DOCX = (function () {
       var t = esc(r.t).replace(/\n/g, '<br>');
       if (r.sub) t = '<sub>' + t + '</sub>'; if (r.sup) t = '<sup>' + t + '</sup>';
       if (r.b) t = '<b>' + t + '</b>'; if (r.i) t = '<i>' + t + '</i>';
+      if (r.link) t = '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">' + t + '</a>';
       return t;
     }).join('');
   }
   function pStyle(o) {
     o = o || {}; var st = 'margin:0 0 4pt 0;';
     if (o.align === 'center') st += 'text-align:center;';
-    if (o.shade) st += 'background:#' + o.shade + ';padding:2pt 4pt;';
+    if (false) st += 'background:#' + o.shade + ';padding:2pt 4pt;';
     if (o.ind) st += 'margin-left:' + Math.round(o.ind / 20) + 'pt;';
     return st;
   }
@@ -375,7 +378,7 @@ var DOCX = (function () {
     var c = cell && cell.c !== undefined ? cell.c : cell, co = (cell && cell.o) || {};
     var inner = Array.isArray(c) ? c.map(function (x) { return '<p style="margin:0 0 3pt 0">' + runsHtml(typeof x === 'string' ? x : x.c, { b: co.b || opt.b }) + '</p>'; }).join('')
       : '<p style="margin:0">' + runsHtml(c, { b: co.b || opt.b }) + '</p>';
-    var fill = co.fill || opt.fill;
+    var fill = null;
     return '<td' + (co.span ? ' colspan="' + co.span + '"' : '') + ' style="border:1px solid #555;padding:3pt 5pt;vertical-align:top;' + (fill ? 'background:#' + fill + ';' : '') + (opt.align === 'center' ? 'text-align:center;' : '') + '">' + inner + '</td>';
   }
   var _p = Doc.prototype.p, _h = Doc.prototype.h, _br = Doc.prototype.br, _t = Doc.prototype.table, _i = Doc.prototype.image;
@@ -395,6 +398,66 @@ var DOCX = (function () {
   function b64(u8) { var s = '', ch = 0x8000; for (var i = 0; i < u8.length; i += ch) s += String.fromCharCode.apply(null, u8.subarray(i, i + ch)); return typeof btoa !== 'undefined' ? btoa(s) : Buffer.from(u8).toString('base64'); }
   Doc.prototype.image = function (png, wPx, hPx, widthCm) { this.html.push('<p style="text-align:center;margin:4pt 0"><img alt="" src="data:image/png;base64,' + b64(png) + '" style="width:' + Math.round(widthCm * 37.8) + 'px;max-width:100%;height:auto"></p>'); return _i.call(this, png, wPx, hPx, widthCm); };
   Doc.prototype.toHtml = function () { return '<div style="font-family:\'Times New Roman\',serif;font-size:12pt;color:#000;background:#fff;line-height:1.3">' + this.html.join('') + '</div>'; };
+  // ЕББҚ мақсаты «Сабақтың мақсаты» ұяшығында (жеке жол емес)
+  (function () {
+    var _tw = Doc.prototype.table;
+    function ctext(x) { x = (x && x.c !== undefined) ? x.c : x; return Array.isArray(x) ? x.map(function (y) { return typeof y === 'string' ? y : String((y && y.c) || ''); }) : [String(x == null ? '' : x)]; }
+    Doc.prototype.table = function (rows, widths, opt) {
+      var out = [];
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], f = (r && r.length === 2) ? ctext(r[0]).join(' ') : '';
+        if (out.length && /^(ЕББҚ|Для учащихся с ООП)/.test(f)) {
+          var pr = out[out.length - 1], pf = ctext(pr[0]).join(' ');
+          if (pr.length === 2 && /Сабақтың мақсаты|Цель урока/.test(pf)) {
+            var lines = ctext(pr[1]).concat([f.replace(/:?\s*$/, ':') + ' ' + ctext(r[1]).join(' ')]);
+            out[out.length - 1] = [pr[0], (pr[1] && pr[1].o) ? { c: lines, o: pr[1].o } : { c: lines }];
+            continue;
+          }
+        }
+        out.push(r);
+      }
+      return _tw.call(this, out, widths, opt);
+    };
+  })();
+  // Уақыт 130-бұйрық бойынша: тек үш кезең (басы 7, ортасы 30, соңы 8 мин; 45 мин емес болса – пропорциямен)
+  (function () {
+    var _tt = Doc.prototype.table;
+    function txt(x) { return typeof x === 'string' ? x : String((x && x.c) || ''); }
+    var MIN = /^\s*\d+\s*(мин|минут)\.?\s*$/i;
+    Doc.prototype.table = function (rows, widths, opt) {
+      var h = rows && rows[0];
+      if (!Array.isArray(h) || !h.some(function (x) { return /Педагогтің әрекеті|Педагогтің іс-әрекеті|Действия педагога|Деятельность педагога/.test(txt(x)); })) return _tt.call(this, rows, widths, opt);
+      var out = [rows[0]], total = 0, firstOf = {}, labels = [];
+      for (var i = 1; i < rows.length; i++) {
+        var r = rows[i].slice(), c0 = r[0], cell = (c0 && c0.c !== undefined) ? c0 : { c: c0 };
+        var arr = Array.isArray(cell.c) ? cell.c.slice() : String(cell.c == null ? '' : cell.c).split('\n');
+        arr = arr.filter(function (x) { var t = txt(x), m = t.match(/^\s*(\d+)\s*(мин|минут)/i); if (MIN.test(t)) { total += +m[1]; return false; } return true; });
+        arr = arr.map(function (x) { if (typeof x !== 'string') return x; return x.replace(/\s*\(?(\d+)\s*(мин|минут)\.?\)?\s*$/i, function (a, n) { total += +n; return ''; }); });
+        labels.push([out.length, arr.map(txt).join(' ')]);
+        r[0] = Object.assign({}, cell, { c: arr });
+        out.push(r);
+      }
+      var midI = -1, endI = -1;
+      labels.forEach(function (p, k) { if (midI < 0 && /Сабақтың ортасы|Середина урока/.test(p[1])) midI = k; if (endI < 0 && /Сабақтың соңы|Конец урока/.test(p[1])) endI = k; });
+      if (endI < 0) labels.forEach(function (p, k) { if (endI < 0 && /Рефлексия|Кері байланыс|Обратная связь/.test(p[1])) endI = k; });
+      if (midI < 0) midI = 1;
+      if (endI < 0) endI = labels.length - 1;
+      if (endI - 1 > midI && /бекіту|Бекіту|Закрепление/.test(labels[endI - 1][1])) endI = endI - 1;
+      labels = labels.map(function (p, k) { var st = k < midI ? 0 : (k < endI ? 1 : 2); if (firstOf[st] === undefined) firstOf[st] = p[0]; return [p[0], st]; });
+      total = [35, 40, 45].reduce(function (b, x) { return Math.abs(x - total) < Math.abs(b - total) ? x : b; }, 45);
+      var a = Math.round(total * 7 / 45), e = Math.round(total * 8 / 45), m = total - a - e, mins = [a, m, e];
+      var names = [['**Сабақтың басы**', '**Начало урока**'], ['**Сабақтың ортасы**', '**Середина урока**'], ['**Сабақтың соңы**', '**Конец урока**']];
+      var ru = /Действия педагога|Деятельность педагога/.test(h.map(txt).join(' ')) ? 1 : 0;
+      labels.forEach(function (p) {
+        var idx = p[0], st = p[1], cl = out[idx][0], arr = cl.c.slice();
+        var nm = names[st][ru], plain = nm.replace(/\*/g, '');
+        arr = arr.filter(function (x) { var t = txt(x).replace(/\*/g, '').trim(); return !(t === plain || t === plain + '.'); });
+        if (idx === firstOf[st]) { arr.unshift(nm); arr.push(mins[st] + ' мин'); }
+        out[idx][0] = Object.assign({}, cl, { c: arr });
+      });
+      return _tt.call(this, out, widths, opt);
+    };
+  })();
   return { Doc: Doc, parseRuns: parseRuns, esc: esc };
 })();
 if (typeof module !== 'undefined') module.exports = DOCX;
@@ -2910,8 +2973,18 @@ var LESSON = (function () {
     };
   }
 
+
+  function grp10(ds, k) {
+    var n = ds.length, out = [], i;
+    if (!n) return out;
+    if (n <= k) { for (i = 0; i < n; i++) out.push([ds[i], Math.floor(k / n) + (i >= n - (k % n) ? 1 : 0)]); }
+    else { var per = Math.floor(n / k), ex = n % k, idx = 0; for (i = 0; i < k; i++) { var c = per + (i < ex ? 1 : 0); out.push([ds.slice(idx, idx + c).join('; '), 1]); idx += c; } }
+    return out;
+  }
   async function toDocx(plan, svg2png) {
     var d = new _D.Doc(), b = plan.bank, pk = plan.pack, lit = plan.lit;
+    var PT = plan.upper ? { pre: 3, t1: 1, t2: 1, t3: 1, t4: 1, t5: 1, t6: 1, bek: 1 } : { pre: 3, t1: 2, t2: 1, t3: 1, t4: 1, t5: 1, bek: 1 };
+    var YT = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(plan.title.replace(/[«»]/g, '') + (lit ? ' қазақ әдебиеті ' : ' қазақ тілі ') + String(plan.grade || '').replace(/[^0-9]/g, '') + ' сынып');
     var objText = plan.objectives.map(function (x) { return (x[0] ? x[0] + ' – ' : '') + x[1]; });
     var w4 = b.vocab.slice(0, 4).map(function (v) { return v[0]; }).join(', ');
     var goalAll = lit ? 'шығарманың жанрын, авторын, басты кейіпкерлерін атайды; тірек сөздерді (' + w4 + ') біледі;' : 'тақырыпқа қатысты тірек сөздерді (' + w4 + ') біледі, мәтін мазмұны бойынша сұрақтарға жауап береді;';
@@ -2946,31 +3019,42 @@ var LESSON = (function () {
     d.h('Сабақтың барысы', 2);
     var C = [1500, 3500, 2300, 1500, 1400];
     var rows = [['Сабақтың кезеңі / уақыт', 'Педагогтің әрекеті', 'Оқушының әрекеті', 'Бағалау', 'Ресурстар']];
-    rows.push([{ c: ['**Сабақтың басы**', 'Ұйымдастыру. Қызығушылықты ояту', '4 мин'] }, ['Оқушылармен сәлемдеседі, сабаққа қатысын түгендейді.', 'Тірек сөздер мен суреттерді (Қосымша 1) көрсетіп: «Суретке қарап, сабақтың тақырыбын болжаңдар» деген сұрақ қояды.', 'Сабақтың тақырыбымен және мақсатымен таныстырады.'], ['Сәлемдеседі. Тірек сөздер мен суреттер арқылы тақырыпты болжайды, өз ойын айтады.'], 'Ауызша кері байланыс', 'Слайд, Қосымша 1 (сурет)']);
-    rows.push([{ c: ['**Сабақтың ортасы**', 'Тапсырма №1. Тыңдалым және оқылым', '8 мин'] }, ['Мәтінді дауыстап оқиды (тыңдалым). Оқушыларға мәтінді өздері оқып, сұрақтарға жауап беруді ұсынады (Қосымша 1). Жеке қолдау көрсетеді.'], ['Мәтінді тыңдайды, оқиды. Сұрақтарға жазбаша жауап береді, негізгі ақпаратты анықтайды.'], 'Дескриптор бойынша, ' + tot + ' балл', 'Қосымша 1']);
-    rows.push([{ c: ['Жаңа тақырыпты меңгеру', '6 мин'] }, ['Тақырыпты тірек-конспект арқылы түсіндіреді (Қосымша 2):'].concat((lit ? pk.rule.slice(0, 3) : pk.rule).map(function (x) { return '• ' + x; })), ['Тыңдайды, тірек-конспектіні оқиды, мысал келтіреді, сұрақтар қояды.'], '«Бас бармақ» әдісі', 'Қосымша 2']);
-    rows.push([{ c: ['Тапсырма №2', 'Білу (А деңгей)', '4 мин'] }, ['Суреттер мен сөздерді, сөздер мен мағыналарын сәйкестендіруді ұсынады (Қосымша 3).'], ['Жеке жұмыс: суреттерді сөздермен, сөздерді мағынасымен сәйкестендіреді. Жұбымен тексереді.'], 'Дескриптор бойынша, ' + p2 + ' балл', 'Қосымша 3']);
-    rows.push([{ c: ['Тапсырма №3', 'Қолдану (В деңгей)', '5 мин'] }, [((lit && !plan.upper) ? 'Көркемдік құралдар' : pk.focus.charAt(0).toUpperCase() + pk.focus.slice(1)) + ' бойынша бос орындарды толтыруды ұсынады (Қосымша 4).'], ['Жеке жұмыс: дұрыс нұсқаны таңдап, бос орынды толтырады.'], 'Дескриптор бойынша, ' + p3 + ' балл', 'Қосымша 4']);
-    rows.push([{ c: ['Тапсырма №4', 'Талдау (С деңгей)', '5 мин'] }, ['Қателерді табуды және сөйлем құрастыруды ұсынады (Қосымша 5). Топтарды өзара талқылауға бағыттайды.'], ['Жұппен жұмыс: қатені тауып түзетеді, берілген сөздерден сөйлем құрайды.'], 'Дескриптор бойынша, ' + p4 + ' балл', 'Қосымша 5']);
-    rows.push([{ c: ['Тапсырма №5', 'Айтылым және жазылым', '8 мин'] }, ['Суреттерді оқиға желісі бойынша ретке қоюды, ауызша әңгімелеуді және жазбаша тапсырманы ұсынады (Қосымша 6).'], ['Суреттерді нөмірлейді, әңгімелейді (айтылым). Жазбаша жұмысты (' + plan.t5.genre[0] + ') орындайды.'], 'Рубрика бойынша, ' + p5 + ' балл', 'Қосымша 6']);
-    if (plan.upper) rows.push([{ c: ['Тапсырма №6', 'Күрделі тапсырма (С+)', '6 мин'] }, ['Дәлелмен жұмыс, сыни сұрақтар' + (plan.ext && plan.ext.chart ? ' және графиктік мәтінді талдауды' : '') + ' ұсынады (Қосымша 7). Жұптық талқылауды ұйымдастырады.'], ['Жұппен жұмыс істейді: мәтіннен дәлел іздейді, пікірін негіздейді.'], ['Дескриптор бойынша бағалау'], ['Қосымша 7']]);
-    rows.push([{ c: ['**Жаңа тақырыпты бекіту**', '«Иә – Жоқ» ойыны', '3 мин'] }, ['Тұжырымдарды ұсынады (Қосымша 7). Қате тұжырымдарды бірге түзетеді.'], ['Тұжырымның дұрыс-қатесін анықтайды, қате тұжырымды түзетеді.'], 'Өзін-өзі бағалау, ' + pb + ' балл', 'Қосымша 7']);
-    rows.push([{ c: ['**Сабақтың соңы**', 'Кері байланыс', '2 мин'] }, ['«Аяқталмаған сөйлем» рефлексиясын ұйымдастырады:', '– Бүгін мен … білдім.', '– Маған … қиын болды.', '– Бұл білімді … қолданамын.', '**Үй тапсырмасы:** тақырып бойынша мәтінді қайта оқу, тірек сөздерден 5 сөйлем құрастыру.'], ['Сөйлемдерді аяқтайды, бағалау парағына (Қосымша 8) балдарын қосады.'], 'Жалпы балл', 'Бағалау парағы']);
+    rows.push([{ c: ['**Сабақтың басы**', 'Ұйымдастыру кезеңі', '1 мин'] }, ['Оқушылармен сәлемдеседі, сабаққа қатысын түгендейді.', 'Сабақтың тақырыбымен және мақсатымен таныстырады.'], ['Сәлемдеседі, сабақтың мақсатымен танысады.'], 'Мадақтау', 'Слайд, бағалау парағы']);
+    rows.push([{ c: ['Алдыңғы білімді тексеру', '«Миға шабуыл»', '3 мин'] }, ['Алдыңғы білімді тексеру үшін «Миға шабуыл» сұрақтарын қояды (Қосымша 1).', 'Тірек сөздер мен суреттер (Қосымша 2) арқылы жаңа тақырыпты болжауға бағыттайды.'], ['Сұрақтарға жауап береді, тақырыпты болжайды, өз ойын айтады.'], ['Алдыңғы білімді тексеру:', 'әр дұрыс жауап – 1 балл, барлығы ' + PT.pre + ' балл'], 'Қосымша 1, слайд']);
+    rows.push([{ c: ['**Сабақтың ортасы**', 'Тапсырма №1. Тыңдалым және оқылым', '8 мин'] }, ['Мәтінді дауыстап оқиды (тыңдалым). Оқушыларға мәтінді өздері оқып, сұрақтарға жауап беруді ұсынады (Қосымша 2). Жеке қолдау көрсетеді.'], ['Мәтінді тыңдайды, оқиды. Сұрақтарға жазбаша жауап береді, негізгі ақпаратты анықтайды.'], 'Дескриптор бойынша, ' + PT.t1 + ' балл', 'Қосымша 2']);
+    rows.push([{ c: ['Жаңа тақырыпты меңгеру', '6 мин'] }, ['Тақырыпты тірек-конспект арқылы түсіндіреді (Қосымша 3).', 'Тақырып бойынша видеоүзінді көрсетіп, негізгі ережені мысалдармен талқылауға бағыттайды.'], ['Тыңдайды, видеоүзінді көреді, тірек-конспектіні оқиды, мысал келтіреді.'], '«Бас бармақ» әдісі', ['Қосымша 3', 'Видео: [[' + YT + '|YouTube]]']]);
+    rows.push([{ c: ['Тапсырма №2', 'Білу (А деңгей)', '4 мин'] }, ['Суреттер мен сөздерді, сөздер мен мағыналарын сәйкестендіруді ұсынады (Қосымша 4).'], ['Жеке жұмыс: суреттерді сөздермен, сөздерді мағынасымен сәйкестендіреді. Жұбымен тексереді.'], 'Дескриптор бойынша, ' + PT.t2 + ' балл', 'Қосымша 4']);
+    rows.push([{ c: ['Тапсырма №3', 'Қолдану (В деңгей)', '5 мин'] }, [((lit && !plan.upper) ? 'Көркемдік құралдар' : pk.focus.charAt(0).toUpperCase() + pk.focus.slice(1)) + ' бойынша бос орындарды толтыруды ұсынады (Қосымша 5).'], ['Жеке жұмыс: дұрыс нұсқаны таңдап, бос орынды толтырады.'], 'Дескриптор бойынша, ' + PT.t3 + ' балл', 'Қосымша 5']);
+    rows.push([{ c: ['Тапсырма №4', 'Талдау (С деңгей)', '5 мин'] }, ['Қателерді табуды және сөйлем құрастыруды ұсынады (Қосымша 6). Топтарды өзара талқылауға бағыттайды.'], ['Жұппен жұмыс: қатені тауып түзетеді, берілген сөздерден сөйлем құрайды.'], 'Дескриптор бойынша, ' + PT.t4 + ' балл', 'Қосымша 6']);
+    rows.push([{ c: ['Тапсырма №5', 'Айтылым және жазылым', '8 мин'] }, ['Суреттерді оқиға желісі бойынша ретке қоюды, ауызша әңгімелеуді және жазбаша тапсырманы ұсынады (Қосымша 7).'], ['Суреттерді нөмірлейді, әңгімелейді (айтылым). Жазбаша жұмысты (' + plan.t5.genre[0] + ') орындайды.'], 'Рубрика бойынша, ' + PT.t5 + ' балл', 'Қосымша 7']);
+    if (plan.upper) rows.push([{ c: ['Тапсырма №6', 'Күрделі тапсырма (С+)', '6 мин'] }, ['Дәлелмен жұмыс, сыни сұрақтар' + (plan.ext && plan.ext.chart ? ' және графиктік мәтінді талдауды' : '') + ' ұсынады (Қосымша 8). Жұптық талқылауды ұйымдастырады.'], ['Жұппен жұмыс істейді: мәтіннен дәлел іздейді, пікірін негіздейді.'], ['Дескриптор бойынша, ' + PT.t6 + ' балл'], ['Қосымша 8']]);
+    rows.push([{ c: ['**Жаңа тақырыпты бекіту**', '«Иә – Жоқ» ойыны', '3 мин'] }, ['Тұжырымдарды ұсынады (Қосымша ' + (plan.upper ? 9 : 8) + '). Қате тұжырымдарды бірге түзетеді.'], ['Тұжырымның дұрыс-қатесін анықтайды, қате тұжырымды түзетеді.'], 'Өзін-өзі бағалау, ' + PT.bek + ' балл', 'Қосымша ' + (plan.upper ? 9 : 8)]);
+    rows.push([{ c: ['**Сабақтың соңы**', 'Кері байланыс', '2 мин'] }, ['«Аяқталмаған сөйлем» рефлексиясын ұйымдастырады (Қосымша ' + (plan.upper ? 10 : 9) + ').', '**Үй тапсырмасы:** тақырып бойынша мәтінді қайта оқу, тірек сөздерден 5 сөйлем құрастыру.'], ['Сөйлемдерді аяқтайды, бағалау парағына (Қосымша ' + (plan.upper ? 10 : 9) + ') балдарын қосады.'], 'Жалпы балл: 10', 'Бағалау парағы']);
     d.table(rows, C, { head: true });
 
     // ---------- ҚОСЫМШАЛАР ----------
     async function addImg(svg, cm) { var im = await svg2png(svg); d.image(im.png, im.w, im.h, cm); }
     function band(txt, fill) { d.p('**' + txt + '**', { shade: fill, after: 80 }); }
-    function answersP(a, ds) {
+    function answersP(a, ds, k) {
       d.p('**Жауабы:** ' + a, { shade: 'EEF6EE' });
       var rowsD = [['№', 'Дескриптор: білім алушы', 'Балл']], sum = 0;
+      if (k) ds = grp10(ds.map(function (x) { return x[0]; }), k);
       ds.forEach(function (x, i) { rowsD.push([String(i + 1), x[0], String(x[1])]); sum += x[1]; });
       rowsD.push(['', { c: 'Барлығы', o: { b: true } }, { c: String(sum), o: { b: true } }]);
       d.table(rowsD, [700, 8300, 1200], { head: true, headFill: 'FFF2CC' });
     }
     var LV = { A: ['Білу', 'E2F0D9'], B: ['Түсіну / қолдану', 'FFF2CC'], C: ['Талдау / бағалау', 'FCE4D6'] };
 
-    d.br(); d.h('Қосымша 1. Тапсырма №1. Тыңдалым және оқылым', 2);
+    d.br(); d.h('Қосымша 1. Алдыңғы білімді тексеру: «Миға шабуыл»', 2);
+    var t0 = String(pk.terms || '').split(/,\s*/)[0] || plan.title;
+    var preRows = [['№', 'Сұрақ', 'Күтілетін жауап', 'Балл'],
+      ['1', 'Өткен сабақта қандай тақырыпты өттік? Негізгі ережесін (мазмұнын) айт.', 'Оқушы өткен тақырыптың атауын және негізгі ережесін (мазмұнын) дұрыс айтады.', '1'],
+      ['2', '«' + t0 + '» дегеніміз не? Мысал келтір.', 'Оқушы ұғымды өз сөзімен түсіндіріп, кемінде бір дұрыс мысал келтіреді.', '1'],
+      ['3', 'Суреттер мен тірек сөздерге (Қосымша 2) қарап, бүгінгі тақырыпты болжа.', 'Оқушы тақырыпты болжап, ойын 1–2 сөйлеммен дәлелдейді.', '1'],
+      ['', { c: 'Барлығы', o: { b: true } }, '', { c: String(PT.pre), o: { b: true } }]];
+    d.table(preRows, [600, 3900, 4500, 1200], { head: true });
+
+    d.br(); d.h('Қосымша 2. Тапсырма №1. Тыңдалым және оқылым', 2);
     band('Мәтінмен жұмыс · ' + b.theme, 'DDEBF7');
     d.p('Мұғалім мәтінді дауыстап оқиды, оқушылар тыңдайды. Содан кейін оқушылар мәтінді өздері оқып, сұрақтарға жауап береді.', { i: true });
     await addImg(plan.mapSvg, 14);
@@ -2980,9 +3064,9 @@ var LESSON = (function () {
     var qrows = [['№', 'Сұрақ / тапсырма', 'Деңгей', 'Балл']];
     plan.t1.forEach(function (x, i) { qrows.push([String(i + 1), x.q, { c: LV[x.lvl][0], o: { fill: LV[x.lvl][1] } }, String(x.p)]); });
     d.table(qrows, [600, 6300, 2300, 1000], { head: true });
-    answersP(plan.t1.map(function (x, i) { return (i + 1) + ') ' + x.a; }).join(' '), plan.t1.map(function (x, i) { return [(i + 1) + '-сұраққа дұрыс жауап береді (' + LV[x.lvl][0].toLowerCase() + ')', x.p]; }));
+    answersP(plan.t1.map(function (x, i) { return (i + 1) + ') ' + x.a; }).join(' '), plan.t1.map(function (x, i) { return [(i + 1) + '-сұраққа дұрыс жауап береді (' + LV[x.lvl][0].toLowerCase() + ')', x.p]; }), PT.t1);
 
-    d.br(); d.h('Қосымша 2. Тірек-конспект: ' + (plan.title.indexOf('«') >= 0 ? plan.title : '«' + plan.title + '»'), 2);
+    d.br(); d.h('Қосымша 3. Тірек-конспект: ' + (plan.title.indexOf('«') >= 0 ? plan.title : '«' + plan.title + '»'), 2);
     band('Негізгі ережелер', 'DDEBF7');
     pk.rule.forEach(function (x) { d.p('• ' + x, { ind: 200 }); });
     d.p('**Терминдер:** ' + pk.terms + '.', { shade: 'E8EEF8' });
@@ -2990,30 +3074,30 @@ var LESSON = (function () {
     d.table([['Сөз', 'Сурет', 'Мағынасы']].concat(b.vocab.map(function (v) { return [{ c: v[0], o: { b: true } }, { c: v[1], o: { sz: 18 } }, v[2]]; })), [3000, 1400, 5800], { head: true });
     d.p('Оқушы тірек-конспектіні сабақ барысында дәптеріне көшіріп, өз мысалдарымен толықтырады.', { i: true });
 
-    d.br(); d.h('Қосымша 3. Тапсырма №2. Білу (А деңгей)', 2);
+    d.br(); d.h('Қосымша 4. Тапсырма №2. Білу (А деңгей)', 2);
     band('А деңгей · Сурет пен сөзді, сөз бен мағынаны сәйкестендір', 'E2F0D9');
     d.p('**1-тапсырма.** Суреттің нөмірін сәйкес сөздің әрпімен сәйкестендір. Жауабын «1 – А» түрінде жаз.');
     await addImg(plan.cardsSvg, 14);
     d.table([plan.t2.words.slice(0, 3).map(function (w, i) { return LETTERS[i] + ') ' + w; }), plan.t2.words.slice(3).map(function (w, i) { return LETTERS[i + 3] + ') ' + w; })], [3400, 3400, 3400], {});
     d.p('**2-тапсырма.** Сөзді оның мағынасымен сәйкестендір.');
     d.table([['№', 'Сөз', 'Мағынасы']].concat(plan.t2.mean.map(function (v, i) { return [String(i + 1), v[0], LETTERS[i] + ') ' + plan.t2.meanShuf[i]]; })), [700, 3300, 6200], { head: true });
-    answersP('1) ' + plan.t2.pic + '. 2) ' + plan.t2.meanAns + '.', [['1–3 суретті дұрыс сәйкестендіреді', 1], ['4–6 суретті дұрыс сәйкестендіреді', 1], ['1–2 сөздің мағынасын дұрыс табады', 1], ['3–4 сөздің мағынасын дұрыс табады', 1]]);
+    answersP('1) ' + plan.t2.pic + '. 2) ' + plan.t2.meanAns + '.', [['1–3 суретті дұрыс сәйкестендіреді', 1], ['4–6 суретті дұрыс сәйкестендіреді', 1], ['1–2 сөздің мағынасын дұрыс табады', 1], ['3–4 сөздің мағынасын дұрыс табады', 1]], PT.t2);
 
-    d.br(); d.h('Қосымша 4. Тапсырма №3. Қолдану (В деңгей)', 2);
+    d.br(); d.h('Қосымша 5. Тапсырма №3. Қолдану (В деңгей)', 2);
     band('В деңгей · ' + ((lit && !plan.upper) ? 'Көркемдік құралдар' : pk.focus.charAt(0).toUpperCase() + pk.focus.slice(1)), 'FFF2CC');
     d.p('Дұрыс нұсқаны таңдап, бос орынды толтыр.');
     plan.t3.forEach(function (g, i) { d.p((i + 1) + '. ' + g.s, { after: 20 }); d.p(g.o.map(function (x, k) { return LETTERS[k] + ') ' + x; }).join('      '), { ind: 300 }); });
-    answersP(plan.t3.map(function (g, i) { return (i + 1) + ' – ' + LETTERS[g.o.indexOf(g.a)] + ' (' + g.a + ')'; }).join('; ') + '.', plan.t3.map(function (g, i) { return [(i + 1) + '-бос орынды дұрыс толтырады', 1]; }));
+    answersP(plan.t3.map(function (g, i) { return (i + 1) + ' – ' + LETTERS[g.o.indexOf(g.a)] + ' (' + g.a + ')'; }).join('; ') + '.', plan.t3.map(function (g, i) { return [(i + 1) + '-бос орынды дұрыс толтырады', 1]; }), PT.t3);
 
-    d.br(); d.h('Қосымша 5. Тапсырма №4. Талдау (С деңгей)', 2);
+    d.br(); d.h('Қосымша 6. Тапсырма №4. Талдау (С деңгей)', 2);
     band('С деңгей · Қатені тап, сөйлем құрастыр', 'FCE4D6');
     d.p('**1-тапсырма. Қатені тап.** Әр жолдағы қатені тауып, дұрыс нұсқасын жаз.');
     plan.t4.errs.forEach(function (e, i) { d.p((i + 1) + '. ' + e[0], { after: 20 }); d.p('Дұрысы: ______________________________________________', { ind: 300 }); });
     d.p('**2-тапсырма. Сөйлем құрастыр.** Сөздерді дұрыс ретке қойып, сөйлемді жаз.');
     plan.t4.sents.forEach(function (s, i) { d.p((i + 1) + '. ' + s.shuf, { after: 20 }); d.p('Сөйлем: _______________________________________________', { ind: 300 }); });
-    answersP('1) ' + plan.t4.errs.map(function (e, i) { return (i + 1) + ' – ' + e[1]; }).join('; ') + '. 2) ' + plan.t4.sents.map(function (s, i) { return (i + 1) + ' – ' + s.a; }).join(' '), plan.t4.errs.map(function (e, i) { return ['қатені табады және түзетеді (' + (i + 1) + ')', 1]; }).concat(plan.t4.sents.map(function (s, i) { return ['сөздерді реттеп сөйлем құрайды (' + (i + 1) + ')', 1]; })));
+    answersP('1) ' + plan.t4.errs.map(function (e, i) { return (i + 1) + ' – ' + e[1]; }).join('; ') + '. 2) ' + plan.t4.sents.map(function (s, i) { return (i + 1) + ' – ' + s.a; }).join(' '), plan.t4.errs.map(function (e, i) { return ['қатені табады және түзетеді (' + (i + 1) + ')', 1]; }).concat(plan.t4.sents.map(function (s, i) { return ['сөздерді реттеп сөйлем құрайды (' + (i + 1) + ')', 1]; })), PT.t4);
 
-    d.br(); d.h('Қосымша 6. Тапсырма №5. Айтылым және жазылым', 2);
+    d.br(); d.h('Қосымша 7. Тапсырма №5. Айтылым және жазылым', 2);
     band('Суреттер бойынша жұмыс · ' + plan.title, 'DDEBF7');
     d.p('**1-тапсырма.** Суреттерді оқиға желісі бойынша ретке қой (1, 2, 3, 4 деп нөмірле). Содан кейін тірек сөздерді қолданып, әр суретке 1 сөйлемнен әңгімеле (айтылым).');
     await addImg(plan.framesSvg, 14);
@@ -3022,13 +3106,15 @@ var LESSON = (function () {
     d.p('Жазба жұмыс: ________________________________________________________', { after: 20 });
     d.p('_____________________________________________________________________');
     d.p('**Жауабы:** суреттердің дұрыс реті (А–Ә–Б–В бойынша): ' + plan.t5.seq.map(function (l, i) { return (i + 1) + '-кадр – ' + l; }).join(', ') + '. Үлгі әңгіме: ' + b.frames.map(function (f) { return f[1]; }).join(' '), { shade: 'EEF6EE' });
-    var rub = [['№', 'Дескриптор: білім алушы', 'Балл'], ['1', 'суреттерді оқиға желісі бойынша дұрыс ретке қояды', '1'], ['2', 'әр суретке кемінде бір сөйлем құрап, ауызша әңгімелейді', '2'], ['3', 'жазба жұмыста тақырыпқа сай мазмұнды, жанрлық құрылымды сақтайды', '2'], ['4', 'тірек сөздерді қолданады', '1'], ['5', 'емле мен тыныс белгілерін сақтайды', '2'], ['', { c: 'Барлығы', o: { b: true } }, { c: '8', o: { b: true } }]];
+    var rub = [['№', 'Дескриптор: білім алушы', 'Балл']];
+    grp10(['суреттерді оқиға желісі бойынша дұрыс ретке қояды', 'әр суретке кемінде бір сөйлем құрап, ауызша әңгімелейді', 'жазба жұмыста тақырыпқа сай мазмұнды, жанрлық құрылымды сақтайды', 'тірек сөздерді қолданады', 'емле мен тыныс белгілерін сақтайды'], PT.t5).forEach(function (x, i) { rub.push([String(i + 1), x[0], String(x[1])]); });
+    rub.push(['', { c: 'Барлығы', o: { b: true } }, { c: String(PT.t5), o: { b: true } }]);
     d.table(rub, [700, 8300, 1200], { head: true, headFill: 'FFF2CC' });
 
-    var nTf = 7;
+    var nTf = 8;
     if (plan.upper) {
-      nTf = 8; var ex = plan.ext;
-      d.br(); d.h('Қосымша 7. Тапсырма №6. Күрделі тапсырма (С+)', 2);
+      nTf = 9; var ex = plan.ext;
+      d.br(); d.h('Қосымша 8. Тапсырма №6. Күрделі тапсырма (С+)', 2);
       band('С+ деңгей · Дәлелмен жұмыс, сыни ойлау' + (ex.chart ? ', графиктік мәтін' : ''), 'EADCF8');
       d.p('**1-тапсырма. Тұжырымды дәлелде.** Тұжырымның дұрыс не бұрыс екенін анықта және мәтіннен дәлел келтір.');
       d.table([['№', 'Тұжырым', 'Мәтіннен дәлел', 'Келісемін / Келіспеймін']].concat(ex.claims.map(function (x, i) { return [String(i + 1), x[0], '', '']; })), [600, 4400, 3200, 2000], { head: true, headFill: 'EADCF8' });
@@ -3043,9 +3129,11 @@ var LESSON = (function () {
         ex.chart.qs.forEach(function (x, i) { d.p((i + 1) + ') ' + x, { after: 20 }); });
       }
       d.p('**Жауабы:** 1) ' + ex.claims.map(function (x, i) { return (i + 1) + ' – ' + (x[1] ? 'келісемін (дұрыс)' : 'келіспеймін (бұрыс)'); }).join('; ') + '; дәлел – мәтіндегі сәйкес сөйлем. 2) Жауап еркін, пікір дәлелмен берілуі тиіс.' + (ex.chart ? ' 3) ' + ex.chart.ans.join(' ') : ''), { shade: 'EEF6EE' });
-      var dr = [['№', 'Дескриптор: білім алушы', 'Балл'], ['1', 'тұжырымдарды дұрыс бағалап, мәтіннен дәлел келтіреді', '3'], ['2', 'сыни сұрақтарға негізді, дәлелді жауап береді', '3']];
-      if (ex.chart) { dr.push(['3', 'диаграммадағы ең үлкен және ең кіші мәнді табады', '2']); dr.push(['4', 'айырмашылықты есептеп, үрдісті сипаттайды', '2']); }
-      var sm = 6 + pChart; dr.push(['', { c: 'Барлығы', o: { b: true } }, { c: String(sm), o: { b: true } }]);
+      var dds = ['тұжырымдарды дұрыс бағалап, мәтіннен дәлел келтіреді', 'сыни сұрақтарға негізді, дәлелді жауап береді'];
+      if (ex.chart) dds.push('диаграммадағы ең үлкен және ең кіші мәнді табады', 'айырмашылықты есептеп, үрдісті сипаттайды');
+      var dr = [['№', 'Дескриптор: білім алушы', 'Балл']];
+      grp10(dds, PT.t6).forEach(function (x, i) { dr.push([String(i + 1), x[0], String(x[1])]); });
+      var sm = PT.t6; dr.push(['', { c: 'Барлығы', o: { b: true } }, { c: String(sm), o: { b: true } }]);
       d.table(dr, [700, 8300, 1200], { head: true, headFill: 'FFF2CC' });
       plan.p6 = sm;
     }
@@ -3053,19 +3141,22 @@ var LESSON = (function () {
     band('«Иә – Жоқ» ойыны', 'E4DFEC');
     d.p('Әр тұжырымның дұрыс (Иә) немесе қате (Жоқ) екенін белгіле. Қате тұжырымды түзет.');
     d.table([['№', 'Тұжырым', 'Иә / Жоқ']].concat(plan.tf.map(function (x, i) { return [String(i + 1), x[0], '']; })), [700, 7700, 1800], { head: true });
-    answersP(plan.tf.map(function (x, i) { return (i + 1) + ' – ' + (x[1] ? 'Иә' : 'Жоқ'); }).join('; ') + '.', [['кемінде 4 тұжырымды дұрыс бағалайды', 1], ['қате тұжырымдарды түзетеді', 1], ['бекітуге қатысып, өз ойын білдіреді', 1], ['Иә – Жоқ жауабын негіздейді', 1], ['өзін-өзі бағалайды', 1], ['қорытынды жасайды', 1]].slice(0, plan.tf.length));
+    answersP(plan.tf.map(function (x, i) { return (i + 1) + ' – ' + (x[1] ? 'Иә' : 'Жоқ'); }).join('; ') + '.', [['кемінде 4 тұжырымды дұрыс бағалайды', 1], ['қате тұжырымдарды түзетеді', 1], ['бекітуге қатысып, өз ойын білдіреді', 1], ['Иә – Жоқ жауабын негіздейді', 1], ['өзін-өзі бағалайды', 1], ['қорытынды жасайды', 1]].slice(0, plan.tf.length), PT.bek);
 
-    d.br(); d.h('Қосымша ' + (nTf + 1) + '. Бағалау парағы', 2);
+    d.br(); d.h('Қосымша ' + (nTf + 1) + '. Бағалау парағы және рефлексия', 2);
     var sheet = [['Тапсырма', 'Ең жоғары балл', 'Менің балым']];
-    sheet.push(['№1 Тыңдалым және оқылым', String(tot), '']);
-    sheet.push(['№2 Білу (А)', String(p2), '']);
-    sheet.push(['№3 Қолдану (В)', String(p3), '']);
-    sheet.push(['№4 Талдау (С)', String(p4), '']);
-    sheet.push(['№5 Айтылым және жазылым', String(p5), '']);
-    if (plan.upper) sheet.push(['№6 Күрделі тапсырма (С+)', String(plan.p6), '']);
-    sheet.push(['Бекіту', String(pb), '']);
-    sheet.push([{ c: 'Барлығы', o: { b: true } }, { c: String(tot + p2 + p3 + p4 + p5 + pb + (plan.upper ? plan.p6 : 0)), o: { b: true } }, '']);
+    sheet.push(['Алдыңғы білімді тексеру («Миға шабуыл»)', String(PT.pre), '']);
+    sheet.push(['№1 Тыңдалым және оқылым', String(PT.t1), '']);
+    sheet.push(['№2 Білу (А)', String(PT.t2), '']);
+    sheet.push(['№3 Қолдану (В)', String(PT.t3), '']);
+    sheet.push(['№4 Талдау (С)', String(PT.t4), '']);
+    sheet.push(['№5 Айтылым және жазылым', String(PT.t5), '']);
+    if (plan.upper) sheet.push(['№6 Күрделі тапсырма (С+)', String(PT.t6), '']);
+    sheet.push(['Бекіту', String(PT.bek), '']);
+    sheet.push([{ c: 'Барлығы', o: { b: true } }, { c: '10', o: { b: true } }, '']);
     d.table(sheet, [5200, 2500, 2500], { head: true });
+    d.p('**Рефлексия «Аяқталмаған сөйлем»:**');
+    ['Бүгін мен … білдім.', 'Маған … қиын болды.', 'Бұл білімді … қолданамын.'].forEach(function (x) { d.p('– ' + x, { ind: 200 }); });
 
     var bytes = d.build();
     bytes.html = d.toHtml();

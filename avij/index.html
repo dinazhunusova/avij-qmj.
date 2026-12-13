@@ -271,7 +271,7 @@ var DOCX = (function () {
     pp += '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 60 : o.after) + '"/>';
     if (o.ind) pp += '<w:ind w:left="' + o.ind + '"/>';
     if (o.align) pp += '<w:jc w:val="' + o.align + '"/>';
-    if (o.shade) pp += '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shade + '"/>';
+    if (false) pp += '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shade + '"/>';
     return '<w:p><w:pPr>' + pp + '</w:pPr>' + runs.map(runXml).join('') + '</w:p>';
   }
   Doc.prototype.p = function (c, o) { this.body.push(pXml(c, o)); return this; };
@@ -288,7 +288,7 @@ var DOCX = (function () {
     else paras.push(pXml(c == null ? '' : String(c), { b: co.b || opt.b, after: 40, align: co.align || opt.align, sz: co.sz }));
     var tcp = '<w:tcW w:w="' + w + '" w:type="dxa"/>';
     if (co.span) tcp += '<w:gridSpan w:val="' + co.span + '"/>';
-    var fill = co.fill || opt.fill;
+    var fill = null;
     if (fill) tcp += '<w:shd w:val="clear" w:color="auto" w:fill="' + fill + '"/>';
     tcp += '<w:vAlign w:val="' + (co.valign || 'top') + '"/>';
     return '<w:tc><w:tcPr>' + tcp + '</w:tcPr>' + paras.join('') + '</w:tc>';
@@ -370,7 +370,7 @@ var DOCX = (function () {
   function pStyle(o) {
     o = o || {}; var st = 'margin:0 0 4pt 0;';
     if (o.align === 'center') st += 'text-align:center;';
-    if (o.shade) st += 'background:#' + o.shade + ';padding:2pt 4pt;';
+    if (false) st += 'background:#' + o.shade + ';padding:2pt 4pt;';
     if (o.ind) st += 'margin-left:' + Math.round(o.ind / 20) + 'pt;';
     return st;
   }
@@ -379,7 +379,7 @@ var DOCX = (function () {
     var c = cell && cell.c !== undefined ? cell.c : cell, co = (cell && cell.o) || {};
     var inner = Array.isArray(c) ? c.map(function (x) { return '<p style="margin:0 0 3pt 0">' + runsHtml(typeof x === 'string' ? x : x.c, { b: co.b || opt.b }) + '</p>'; }).join('')
       : '<p style="margin:0">' + runsHtml(c, { b: co.b || opt.b }) + '</p>';
-    var fill = co.fill || opt.fill;
+    var fill = null;
     return '<td' + (co.span ? ' colspan="' + co.span + '"' : '') + ' style="border:1px solid #555;padding:3pt 5pt;vertical-align:top;' + (fill ? 'background:#' + fill + ';' : '') + (opt.align === 'center' ? 'text-align:center;' : '') + '">' + inner + '</td>';
   }
   var _p = Doc.prototype.p, _h = Doc.prototype.h, _br = Doc.prototype.br, _t = Doc.prototype.table, _i = Doc.prototype.image;
@@ -399,6 +399,66 @@ var DOCX = (function () {
   function b64(u8) { var s = '', ch = 0x8000; for (var i = 0; i < u8.length; i += ch) s += String.fromCharCode.apply(null, u8.subarray(i, i + ch)); return typeof btoa !== 'undefined' ? btoa(s) : Buffer.from(u8).toString('base64'); }
   Doc.prototype.image = function (png, wPx, hPx, widthCm) { this.html.push('<p style="text-align:center;margin:4pt 0"><img alt="" src="data:image/png;base64,' + b64(png) + '" style="width:' + Math.round(widthCm * 37.8) + 'px;max-width:100%;height:auto"></p>'); return _i.call(this, png, wPx, hPx, widthCm); };
   Doc.prototype.toHtml = function () { return '<div style="font-family:\'Times New Roman\',serif;font-size:12pt;color:#000;background:#fff;line-height:1.3">' + this.html.join('') + '</div>'; };
+  // ЕББҚ мақсаты «Сабақтың мақсаты» ұяшығында (жеке жол емес)
+  (function () {
+    var _tw = Doc.prototype.table;
+    function ctext(x) { x = (x && x.c !== undefined) ? x.c : x; return Array.isArray(x) ? x.map(function (y) { return typeof y === 'string' ? y : String((y && y.c) || ''); }) : [String(x == null ? '' : x)]; }
+    Doc.prototype.table = function (rows, widths, opt) {
+      var out = [];
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], f = (r && r.length === 2) ? ctext(r[0]).join(' ') : '';
+        if (out.length && /^(ЕББҚ|Для учащихся с ООП)/.test(f)) {
+          var pr = out[out.length - 1], pf = ctext(pr[0]).join(' ');
+          if (pr.length === 2 && /Сабақтың мақсаты|Цель урока/.test(pf)) {
+            var lines = ctext(pr[1]).concat([f.replace(/:?\s*$/, ':') + ' ' + ctext(r[1]).join(' ')]);
+            out[out.length - 1] = [pr[0], (pr[1] && pr[1].o) ? { c: lines, o: pr[1].o } : { c: lines }];
+            continue;
+          }
+        }
+        out.push(r);
+      }
+      return _tw.call(this, out, widths, opt);
+    };
+  })();
+  // Уақыт 130-бұйрық бойынша: тек үш кезең (басы 7, ортасы 30, соңы 8 мин; 45 мин емес болса – пропорциямен)
+  (function () {
+    var _tt = Doc.prototype.table;
+    function txt(x) { return typeof x === 'string' ? x : String((x && x.c) || ''); }
+    var MIN = /^\s*\d+\s*(мин|минут)\.?\s*$/i;
+    Doc.prototype.table = function (rows, widths, opt) {
+      var h = rows && rows[0];
+      if (!Array.isArray(h) || !h.some(function (x) { return /Педагогтің әрекеті|Педагогтің іс-әрекеті|Действия педагога|Деятельность педагога/.test(txt(x)); })) return _tt.call(this, rows, widths, opt);
+      var out = [rows[0]], total = 0, firstOf = {}, labels = [];
+      for (var i = 1; i < rows.length; i++) {
+        var r = rows[i].slice(), c0 = r[0], cell = (c0 && c0.c !== undefined) ? c0 : { c: c0 };
+        var arr = Array.isArray(cell.c) ? cell.c.slice() : String(cell.c == null ? '' : cell.c).split('\n');
+        arr = arr.filter(function (x) { var t = txt(x), m = t.match(/^\s*(\d+)\s*(мин|минут)/i); if (MIN.test(t)) { total += +m[1]; return false; } return true; });
+        arr = arr.map(function (x) { if (typeof x !== 'string') return x; return x.replace(/\s*\(?(\d+)\s*(мин|минут)\.?\)?\s*$/i, function (a, n) { total += +n; return ''; }); });
+        labels.push([out.length, arr.map(txt).join(' ')]);
+        r[0] = Object.assign({}, cell, { c: arr });
+        out.push(r);
+      }
+      var midI = -1, endI = -1;
+      labels.forEach(function (p, k) { if (midI < 0 && /Сабақтың ортасы|Середина урока/.test(p[1])) midI = k; if (endI < 0 && /Сабақтың соңы|Конец урока/.test(p[1])) endI = k; });
+      if (endI < 0) labels.forEach(function (p, k) { if (endI < 0 && /Рефлексия|Кері байланыс|Обратная связь/.test(p[1])) endI = k; });
+      if (midI < 0) midI = 1;
+      if (endI < 0) endI = labels.length - 1;
+      if (endI - 1 > midI && /бекіту|Бекіту|Закрепление/.test(labels[endI - 1][1])) endI = endI - 1;
+      labels = labels.map(function (p, k) { var st = k < midI ? 0 : (k < endI ? 1 : 2); if (firstOf[st] === undefined) firstOf[st] = p[0]; return [p[0], st]; });
+      total = [35, 40, 45].reduce(function (b, x) { return Math.abs(x - total) < Math.abs(b - total) ? x : b; }, 45);
+      var a = Math.round(total * 7 / 45), e = Math.round(total * 8 / 45), m = total - a - e, mins = [a, m, e];
+      var names = [['**Сабақтың басы**', '**Начало урока**'], ['**Сабақтың ортасы**', '**Середина урока**'], ['**Сабақтың соңы**', '**Конец урока**']];
+      var ru = /Действия педагога|Деятельность педагога/.test(h.map(txt).join(' ')) ? 1 : 0;
+      labels.forEach(function (p) {
+        var idx = p[0], st = p[1], cl = out[idx][0], arr = cl.c.slice();
+        var nm = names[st][ru], plain = nm.replace(/\*/g, '');
+        arr = arr.filter(function (x) { var t = txt(x).replace(/\*/g, '').trim(); return !(t === plain || t === plain + '.'); });
+        if (idx === firstOf[st]) { arr.unshift(nm); arr.push(mins[st] + ' мин'); }
+        out[idx][0] = Object.assign({}, cl, { c: arr });
+      });
+      return _tt.call(this, out, widths, opt);
+    };
+  })();
   return { Doc: Doc, parseRuns: parseRuns, esc: esc };
 })();
 if (typeof module !== 'undefined') module.exports = DOCX;

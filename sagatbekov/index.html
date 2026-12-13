@@ -227,6 +227,7 @@ var DOCX = (function () {
   // run: string or {t, b, i, sz, color, sub, sup}
   function runXml(r) {
     if (typeof r === 'string') r = { t: r };
+    if (r.link) return '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> HYPERLINK "' + esc(r.link) + '" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">' + esc(r.t) + '</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
     var pr = '';
     if (r.b) pr += '<w:b/>';
     if (r.i) pr += '<w:i/>';
@@ -245,11 +246,12 @@ var DOCX = (function () {
   // Supports inline markup: **bold**, _{sub}, ^{sup}
   function parseRuns(s, base) {
     base = base || {};
-    var out = [], re = /(\*\*[^*]+\*\*|_\{[^}]+\}|\^\{[^}]+\})/g, last = 0, m;
+    var out = [], re = /(\*\*[^*]+\*\*|_\{[^}]+\}|\^\{[^}]+\}|\[\[[^\]|]+\|[^\]]+\]\])/g, last = 0, m;
     while ((m = re.exec(s))) {
       if (m.index > last) out.push(Object.assign({}, base, { t: s.slice(last, m.index) }));
       var tok = m[0];
-      if (tok[0] === '*') out.push(Object.assign({}, base, { t: tok.slice(2, -2), b: true }));
+      if (tok[0] === '[') { var lk = tok.slice(2, -2).split('|'); out.push(Object.assign({}, base, { t: lk.slice(1).join('|'), link: lk[0] })); }
+      else if (tok[0] === '*') out.push(Object.assign({}, base, { t: tok.slice(2, -2), b: true }));
       else if (tok[0] === '_') out.push(Object.assign({}, base, { t: tok.slice(2, -1), sub: true }));
       else out.push(Object.assign({}, base, { t: tok.slice(2, -1), sup: true }));
       last = m.index + tok.length;
@@ -268,7 +270,7 @@ var DOCX = (function () {
     pp += '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 60 : o.after) + '"/>';
     if (o.ind) pp += '<w:ind w:left="' + o.ind + '"/>';
     if (o.align) pp += '<w:jc w:val="' + o.align + '"/>';
-    if (o.shade) pp += '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shade + '"/>';
+    if (false) pp += '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shade + '"/>';
     return '<w:p><w:pPr>' + pp + '</w:pPr>' + runs.map(runXml).join('') + '</w:p>';
   }
   Doc.prototype.p = function (c, o) { this.body.push(pXml(c, o)); return this; };
@@ -285,7 +287,7 @@ var DOCX = (function () {
     else paras.push(pXml(c == null ? '' : String(c), { b: co.b || opt.b, after: 40, align: co.align || opt.align, sz: co.sz }));
     var tcp = '<w:tcW w:w="' + w + '" w:type="dxa"/>';
     if (co.span) tcp += '<w:gridSpan w:val="' + co.span + '"/>';
-    var fill = co.fill || opt.fill;
+    var fill = null;
     if (fill) tcp += '<w:shd w:val="clear" w:color="auto" w:fill="' + fill + '"/>';
     tcp += '<w:vAlign w:val="' + (co.valign || 'top') + '"/>';
     return '<w:tc><w:tcPr>' + tcp + '</w:tcPr>' + paras.join('') + '</w:tc>';
@@ -360,13 +362,14 @@ var DOCX = (function () {
       var t = esc(r.t).replace(/\n/g, '<br>');
       if (r.sub) t = '<sub>' + t + '</sub>'; if (r.sup) t = '<sup>' + t + '</sup>';
       if (r.b) t = '<b>' + t + '</b>'; if (r.i) t = '<i>' + t + '</i>';
+      if (r.link) t = '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">' + t + '</a>';
       return t;
     }).join('');
   }
   function pStyle(o) {
     o = o || {}; var st = 'margin:0 0 4pt 0;';
     if (o.align === 'center') st += 'text-align:center;';
-    if (o.shade) st += 'background:#' + o.shade + ';padding:2pt 4pt;';
+    if (false) st += 'background:#' + o.shade + ';padding:2pt 4pt;';
     if (o.ind) st += 'margin-left:' + Math.round(o.ind / 20) + 'pt;';
     return st;
   }
@@ -375,7 +378,7 @@ var DOCX = (function () {
     var c = cell && cell.c !== undefined ? cell.c : cell, co = (cell && cell.o) || {};
     var inner = Array.isArray(c) ? c.map(function (x) { return '<p style="margin:0 0 3pt 0">' + runsHtml(typeof x === 'string' ? x : x.c, { b: co.b || opt.b }) + '</p>'; }).join('')
       : '<p style="margin:0">' + runsHtml(c, { b: co.b || opt.b }) + '</p>';
-    var fill = co.fill || opt.fill;
+    var fill = null;
     return '<td' + (co.span ? ' colspan="' + co.span + '"' : '') + ' style="border:1px solid #555;padding:3pt 5pt;vertical-align:top;' + (fill ? 'background:#' + fill + ';' : '') + (opt.align === 'center' ? 'text-align:center;' : '') + '">' + inner + '</td>';
   }
   var _p = Doc.prototype.p, _h = Doc.prototype.h, _br = Doc.prototype.br, _t = Doc.prototype.table, _i = Doc.prototype.image;
@@ -395,6 +398,66 @@ var DOCX = (function () {
   function b64(u8) { var s = '', ch = 0x8000; for (var i = 0; i < u8.length; i += ch) s += String.fromCharCode.apply(null, u8.subarray(i, i + ch)); return typeof btoa !== 'undefined' ? btoa(s) : Buffer.from(u8).toString('base64'); }
   Doc.prototype.image = function (png, wPx, hPx, widthCm) { this.html.push('<p style="text-align:center;margin:4pt 0"><img alt="" src="data:image/png;base64,' + b64(png) + '" style="width:' + Math.round(widthCm * 37.8) + 'px;max-width:100%;height:auto"></p>'); return _i.call(this, png, wPx, hPx, widthCm); };
   Doc.prototype.toHtml = function () { return '<div style="font-family:\'Times New Roman\',serif;font-size:12pt;color:#000;background:#fff;line-height:1.3">' + this.html.join('') + '</div>'; };
+  // ЕББҚ мақсаты «Сабақтың мақсаты» ұяшығында (жеке жол емес)
+  (function () {
+    var _tw = Doc.prototype.table;
+    function ctext(x) { x = (x && x.c !== undefined) ? x.c : x; return Array.isArray(x) ? x.map(function (y) { return typeof y === 'string' ? y : String((y && y.c) || ''); }) : [String(x == null ? '' : x)]; }
+    Doc.prototype.table = function (rows, widths, opt) {
+      var out = [];
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], f = (r && r.length === 2) ? ctext(r[0]).join(' ') : '';
+        if (out.length && /^(ЕББҚ|Для учащихся с ООП)/.test(f)) {
+          var pr = out[out.length - 1], pf = ctext(pr[0]).join(' ');
+          if (pr.length === 2 && /Сабақтың мақсаты|Цель урока/.test(pf)) {
+            var lines = ctext(pr[1]).concat([f.replace(/:?\s*$/, ':') + ' ' + ctext(r[1]).join(' ')]);
+            out[out.length - 1] = [pr[0], (pr[1] && pr[1].o) ? { c: lines, o: pr[1].o } : { c: lines }];
+            continue;
+          }
+        }
+        out.push(r);
+      }
+      return _tw.call(this, out, widths, opt);
+    };
+  })();
+  // Уақыт 130-бұйрық бойынша: тек үш кезең (басы 7, ортасы 30, соңы 8 мин; 45 мин емес болса – пропорциямен)
+  (function () {
+    var _tt = Doc.prototype.table;
+    function txt(x) { return typeof x === 'string' ? x : String((x && x.c) || ''); }
+    var MIN = /^\s*\d+\s*(мин|минут)\.?\s*$/i;
+    Doc.prototype.table = function (rows, widths, opt) {
+      var h = rows && rows[0];
+      if (!Array.isArray(h) || !h.some(function (x) { return /Педагогтің әрекеті|Педагогтің іс-әрекеті|Действия педагога|Деятельность педагога/.test(txt(x)); })) return _tt.call(this, rows, widths, opt);
+      var out = [rows[0]], total = 0, firstOf = {}, labels = [];
+      for (var i = 1; i < rows.length; i++) {
+        var r = rows[i].slice(), c0 = r[0], cell = (c0 && c0.c !== undefined) ? c0 : { c: c0 };
+        var arr = Array.isArray(cell.c) ? cell.c.slice() : String(cell.c == null ? '' : cell.c).split('\n');
+        arr = arr.filter(function (x) { var t = txt(x), m = t.match(/^\s*(\d+)\s*(мин|минут)/i); if (MIN.test(t)) { total += +m[1]; return false; } return true; });
+        arr = arr.map(function (x) { if (typeof x !== 'string') return x; return x.replace(/\s*\(?(\d+)\s*(мин|минут)\.?\)?\s*$/i, function (a, n) { total += +n; return ''; }); });
+        labels.push([out.length, arr.map(txt).join(' ')]);
+        r[0] = Object.assign({}, cell, { c: arr });
+        out.push(r);
+      }
+      var midI = -1, endI = -1;
+      labels.forEach(function (p, k) { if (midI < 0 && /Сабақтың ортасы|Середина урока/.test(p[1])) midI = k; if (endI < 0 && /Сабақтың соңы|Конец урока/.test(p[1])) endI = k; });
+      if (endI < 0) labels.forEach(function (p, k) { if (endI < 0 && /Рефлексия|Кері байланыс|Обратная связь/.test(p[1])) endI = k; });
+      if (midI < 0) midI = 1;
+      if (endI < 0) endI = labels.length - 1;
+      if (endI - 1 > midI && /бекіту|Бекіту|Закрепление/.test(labels[endI - 1][1])) endI = endI - 1;
+      labels = labels.map(function (p, k) { var st = k < midI ? 0 : (k < endI ? 1 : 2); if (firstOf[st] === undefined) firstOf[st] = p[0]; return [p[0], st]; });
+      total = [35, 40, 45].reduce(function (b, x) { return Math.abs(x - total) < Math.abs(b - total) ? x : b; }, 45);
+      var a = Math.round(total * 7 / 45), e = Math.round(total * 8 / 45), m = total - a - e, mins = [a, m, e];
+      var names = [['**Сабақтың басы**', '**Начало урока**'], ['**Сабақтың ортасы**', '**Середина урока**'], ['**Сабақтың соңы**', '**Конец урока**']];
+      var ru = /Действия педагога|Деятельность педагога/.test(h.map(txt).join(' ')) ? 1 : 0;
+      labels.forEach(function (p) {
+        var idx = p[0], st = p[1], cl = out[idx][0], arr = cl.c.slice();
+        var nm = names[st][ru], plain = nm.replace(/\*/g, '');
+        arr = arr.filter(function (x) { var t = txt(x).replace(/\*/g, '').trim(); return !(t === plain || t === plain + '.'); });
+        if (idx === firstOf[st]) { arr.unshift(nm); arr.push(mins[st] + ' мин'); }
+        out[idx][0] = Object.assign({}, cl, { c: arr });
+      });
+      return _tt.call(this, out, widths, opt);
+    };
+  })();
   return { Doc: Doc, parseRuns: parseRuns, esc: esc };
 })();
 if (typeof module !== 'undefined') module.exports = DOCX;
@@ -885,6 +948,13 @@ var LESSON = (function () {
     return plan;
   }
 
+    function grp10(ds, k) {
+    var n = ds.length, out = [], i;
+    if (!n) return out;
+    if (n <= k) { for (i = 0; i < n; i++) out.push([ds[i], Math.floor(k / n) + (i >= n - (k % n) ? 1 : 0)]); }
+    else { var per = Math.floor(n / k), ex = n % k, idx = 0; for (i = 0; i < k; i++) { var c = per + (i < ex ? 1 : 0); out.push([ds.slice(idx, idx + c).join('; '), 1]); idx += c; } }
+    return out;
+  }
   async function toDocx(plan, svg2png) {
     var d = new _D.Doc(), lang = plan.lang, L = T[lang], pk = plan.pk, LT = LET[lang], name = pk.n;
     function Q(s) { return s.replace('{n}', name); }
@@ -905,31 +975,49 @@ var LESSON = (function () {
     if (plan.h > 1) head.splice(5, 0, [{ c: lang === 'kz' ? 'Ескерту:' : 'Примечание:', o: { b: true } }, L.dbl]);
     d.table(head, [3000, 7200], {});
 
+    var PT = { pre: 3, t1: 1, t2: 2, t3: 1, t4: 1, t5: 1, safe: 1 };
+    var YT = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(plan.title.replace(/[«»]/g, '') + (lang === 'kz' ? ' дене шынықтыру' : ' физкультура'));
     var nM = plan.mcqOrder.length, p1 = pk.terms.length > 5 ? 5 : plan.terms.length, p1t = plan.terms.length + nM, p2 = 5 + plan.errs.length, p3 = plan.drills.length + 2, p4 = plan.tf.length + 2, f = plan.func, p5 = f.qs.length + 1, pS = plan.safe.length + (plan.x ? 3 : 0);
     d.h(L.prog, 2);
     var C = [1600, 3400, 2300, 1500, 1400], mn = L.minw, A = L.app;
     var rows = [L.hdr];
-    rows.push([{ c: ['**' + L.begin + '**', L.org, '7' + mn] }, [lang === 'kz' ? 'Сәлемдеседі, қатысын түгендейді, киімі мен денсаулығын тексереді.' : 'Приветствует, проверяет присутствие, форму и самочувствие.', L.wu, lang === 'kz' ? 'Сабақтың тақырыбы мен мақсатын таныстырады, қауіпсіздік ережелерін еске салады (' + A + '7).' : 'Сообщает тему и цель, напоминает правила безопасности (' + A + '7).'], [lang === 'kz' ? 'Сап түзейді, қыздырынады, мақсатты қабылдайды.' : 'Строится, выполняет разминку, принимает цель.'], lang === 'kz' ? 'Ауызша кері байланыс' : 'Устная обратная связь', lang === 'kz' ? 'Ысқырық, конустар' : 'Свисток, конусы']);
-    rows.push([{ c: ['**' + L.mid + '**', L.a2.split('. ')[0] + '. ' + L.a2.split('. ')[1], '5' + mn] }, [lang === 'kz' ? 'Терминдермен таныстырады (' + A + '1), сәйкестендіру мен тест тапсырмасын ұсынады (' + A + '2).' : 'Знакомит с терминами (' + A + '1), предлагает соотнесение и тест (' + A + '2).'], [L.fn[0]], L.byDesc + p1t + L.pts, A + '1, ' + A + '2']);
-    rows.push([{ c: [L.a3.split('. ')[0], L.a3.split('. ')[1] || '', '8' + mn] }, [lang === 'kz' ? 'Техниканы көрсетеді, орындау сатыларын түсіндіреді. Сатыларды ретке қоюды және қателерді табуды ұсынады (' + A + '3).' : 'Демонстрирует технику, объясняет этапы. Предлагает расставить этапы и найти ошибки (' + A + '3).'], [L.fn[1]], L.byDesc + p2 + L.pts, A + '3']);
-    rows.push([{ c: [L.a4.split('. ')[0], L.a4.split('. ')[1] || '', '8' + mn] }, [lang === 'kz' ? 'Оқушыларды станцияларға бөледі. Әр станцияда жаттығу мөлшерін көрсетеді, техниканы бақылап, жеке қолдау көрсетеді (' + A + '4). **Топтық жұмыс:** бір-біріне көмектесу, сыйластық, әділдік.' : 'Делит на станции. Показывает дозировку упражнений, контролирует технику, оказывает индивидуальную поддержку (' + A + '4). **Групповая работа:** взаимопомощь, уважение, честная игра.'], [L.fn[2]], L.byDesc + p3 + L.pts + (lang === 'kz' ? ', жұптық бағалау' : ', взаимооценивание'), A + '4']);
-    rows.push([{ c: ['**' + L.fix + '**', L.a5.split('. ')[0], '6' + mn] }, [lang === 'kz' ? 'Ойын не эстафета ұйымдастырады (ережені сақтау, әділ ойын). Иә/Жоқ тапсырмасын ұсынады (' + A + '5).' : 'Организует игру или эстафету (соблюдение правил, честная игра). Предлагает задание «Верно/неверно» (' + A + '5).'], [L.fn[3]], L.selfEv + p4 + L.pts, A + '5']);
-    rows.push([{ c: [L.a6.split('. ')[0], L.a6.split('. ')[1] || '', '4' + mn] }, [lang === 'kz' ? 'Жағдаят кестесі мен диаграмманы ұсынады (' + A + '6). Есептеуге бағыттайды.' : 'Предлагает ситуацию с таблицей и диаграммой (' + A + '6). Направляет вычисления.'], [L.fn[4]], L.byDesc + p5 + L.pts, A + '6']);
-    rows.push([{ c: ['**' + L.end + '**', L.fb, '2' + mn] }, [L.cool, lang === 'kz' ? 'Рефлексия:' : 'Рефлексия:'].concat(L.reflect.map(function (x) { return '– ' + x; })).concat(['**' + L.hw + '**']), [lang === 'kz' ? 'Пульсті санайды, сөйлемдерді аяқтайды, бағалау парағын (' + A + '8) толтырады.' : 'Считает пульс, заканчивает предложения, заполняет оценочный лист (' + A + '8).'], lang === 'kz' ? 'Жалпы балл' : 'Общий балл', L.rubric]);
+    rows.push([{ c: ['**' + L.begin + '**', L.org, '4' + mn] }, [lang === 'kz' ? 'Сәлемдеседі, қатысын түгендейді, киімі мен денсаулығын тексереді.' : 'Приветствует, проверяет присутствие, форму и самочувствие.', L.wu, lang === 'kz' ? 'Сабақтың тақырыбы мен мақсатын таныстырады, қауіпсіздік ережелерін еске салады (' + A + '8).' : 'Сообщает тему и цель, напоминает правила безопасности (' + A + '8).'], [lang === 'kz' ? 'Сап түзейді, қыздырынады, мақсатты қабылдайды.' : 'Строится, выполняет разминку, принимает цель.'], (lang === 'kz' ? 'Қауіпсіздік ережесі, ' : 'Правила безопасности, ') + PT.safe + L.pts, (lang === 'kz' ? 'Ысқырық, конустар, ' : 'Свисток, конусы, ') + A + '8']);
+    rows.push([{ c: [lang === 'kz' ? 'Алдыңғы білімді тексеру' : 'Проверка предыдущих знаний', '3' + mn] }, [lang === 'kz' ? 'Алдыңғы білімді тексеру сұрақтарын қояды (' + A + '1).' : 'Задаёт вопросы для проверки предыдущих знаний (' + A + '1).'], [lang === 'kz' ? 'Сұрақтарға жауап береді, бір-бірін толықтырады.' : 'Отвечает на вопросы, дополняет ответы одноклассников.'], (lang === 'kz' ? 'Әр дұрыс жауап – 1 балл, барлығы ' : 'Каждый верный ответ – 1 балл, всего ') + PT.pre + L.pts, A + '1']);
+    rows.push([{ c: ['**' + L.mid + '**', L.a2.split('. ')[0] + '. ' + L.a2.split('. ')[1], '5' + mn] }, [lang === 'kz' ? 'Терминдермен таныстырады (' + A + '2), сәйкестендіру мен тест тапсырмасын ұсынады (' + A + '3).' : 'Знакомит с терминами (' + A + '2), предлагает соотнесение и тест (' + A + '3).'], [L.fn[0]], L.byDesc + PT.t1 + L.pts, A + '2, ' + A + '3']);
+    rows.push([{ c: [L.a3.split('. ')[0], L.a3.split('. ')[1] || '', '8' + mn] }, [lang === 'kz' ? 'Техниканы көрсетеді, орындау сатыларын түсіндіреді. Сатыларды ретке қоюды және қателерді табуды ұсынады (' + A + '4).' : 'Демонстрирует технику, объясняет этапы. Предлагает расставить этапы и найти ошибки (' + A + '4).'], [L.fn[1]], L.byDesc + PT.t2 + L.pts, [A + '4', (lang === 'kz' ? 'Видео: ' : 'Видео: ') + '[[' + YT + '|YouTube]]']]);
+    rows.push([{ c: [L.a4.split('. ')[0], L.a4.split('. ')[1] || '', '8' + mn] }, [lang === 'kz' ? 'Оқушыларды станцияларға бөледі. Әр станцияда жаттығу мөлшерін көрсетеді, техниканы бақылап, жеке қолдау көрсетеді (' + A + '5). **Топтық жұмыс:** бір-біріне көмектесу, сыйластық, әділдік.' : 'Делит на станции. Показывает дозировку упражнений, контролирует технику, оказывает индивидуальную поддержку (' + A + '5). **Групповая работа:** взаимопомощь, уважение, честная игра.'], [L.fn[2]], L.byDesc + PT.t3 + L.pts + (lang === 'kz' ? ', жұптық бағалау' : ', взаимооценивание'), A + '5']);
+    rows.push([{ c: ['**' + L.fix + '**', L.a5.split('. ')[0], '6' + mn] }, [lang === 'kz' ? 'Ойын не эстафета ұйымдастырады (ережені сақтау, әділ ойын). Иә/Жоқ тапсырмасын ұсынады (' + A + '6).' : 'Организует игру или эстафету (соблюдение правил, честная игра). Предлагает задание «Верно/неверно» (' + A + '6).'], [L.fn[3]], L.selfEv + PT.t4 + L.pts, A + '6']);
+    rows.push([{ c: [L.a6.split('. ')[0], L.a6.split('. ')[1] || '', '4' + mn] }, [lang === 'kz' ? 'Жағдаят кестесі мен диаграмманы ұсынады (' + A + '7). Есептеуге бағыттайды.' : 'Предлагает ситуацию с таблицей и диаграммой (' + A + '7). Направляет вычисления.'], [L.fn[4]], L.byDesc + PT.t5 + L.pts, A + '7']);
+    rows.push([{ c: ['**' + L.end + '**', L.fb, '2' + mn] }, [L.cool, (lang === 'kz' ? 'Рефлексияны ұйымдастырады (' : 'Проводит рефлексию (') + A + '9).', '**' + L.hw + '**'], [lang === 'kz' ? 'Пульсті санайды, сөйлемдерді аяқтайды, бағалау парағын (' + A + '9) толтырады.' : 'Считает пульс, заканчивает предложения, заполняет оценочный лист (' + A + '9).'], lang === 'kz' ? 'Жалпы балл: 10' : 'Общий балл: 10', L.rubric]);
     d.table(rows, C, { head: true });
 
     async function addImg(svg, cm) { var im = await svg2png(svg); d.image(im.png, im.w, im.h, cm); }
     function band(txt, fill) { d.p('**' + txt + '**', { shade: fill, after: 80 }); }
-    function answersP(a, ds) {
+    function answersP(a, ds, k) {
       d.p('**' + L.ans + '** ' + a, { shade: 'EEF6EE' });
       var rowsD = [[L.num, L.desc, L.score]], sum = 0;
+      if (k) ds = grp10(ds.map(function (x) { return x[0]; }), k);
       ds.forEach(function (x, i) { rowsD.push([String(i + 1), x[0], String(x[1])]); sum += x[1]; });
       rowsD.push(['', { c: L.total, o: { b: true } }, { c: String(sum), o: { b: true } }]);
       d.table(rowsD, [700, 8300, 1200], { head: true, headFill: 'FFF2CC' });
     }
 
+    // Алдыңғы білімді тексеру
+    d.br(); d.h(A + '1. ' + (lang === 'kz' ? 'Алдыңғы білімді тексеру' : 'Проверка предыдущих знаний'), 2);
+    var t0 = plan.terms[0] ? plan.terms[0][0] : plan.title;
+    d.table(lang === 'kz' ? [['№', 'Сұрақ', 'Күтілетін жауап', 'Балл'],
+      ['1', 'Өткен сабақта қандай жаттығуларды орындадық?', 'Оқушы өткен сабақтағы кемінде 2 жаттығуды атайды.', '1'],
+      ['2', 'Дене шынықтыру сабағындағы бір қауіпсіздік ережесін айт.', 'Оқушы бір қауіпсіздік ережесін дұрыс айтады.', '1'],
+      ['3', '«' + t0 + '» дегеніміз не?', 'Оқушы терминді өз сөзімен дұрыс түсіндіреді.', '1'],
+      ['', { c: 'Барлығы', o: { b: true } }, '', { c: String(PT.pre), o: { b: true } }]]
+      : [['№', 'Вопрос', 'Ожидаемый ответ', 'Балл'],
+      ['1', 'Какие упражнения выполняли на прошлом уроке?', 'Ученик называет не менее 2 упражнений прошлого урока.', '1'],
+      ['2', 'Назови одно правило безопасности на уроке физкультуры.', 'Ученик верно называет правило безопасности.', '1'],
+      ['3', 'Что такое «' + t0 + '»?', 'Ученик своими словами верно объясняет термин.', '1'],
+      ['', { c: 'Всего', o: { b: true } }, '', { c: String(PT.pre), o: { b: true } }]], [600, 3900, 4500, 1200], { head: true });
+
     // Қосымша 1
-    d.br(); d.h(A + '1. ' + L.a1, 2);
+    d.br(); d.h(A + '2. ' + L.a1, 2);
     band(name, 'DDEBF7');
     d.table([[L.terms, L.meaning]].concat(plan.terms.map(function (v) { return [{ c: v[0], o: { b: true } }, v[1]]; })), [3000, 7200], { head: true, headFill: 'D9E2F3' });
     d.p('**' + L.steps + ':**', { after: 20 });
@@ -937,7 +1025,7 @@ var LESSON = (function () {
     if (plan.dia !== 'none') { d.p('**' + L.diagram + ':**', { after: 20 }); await addImg(diaSvg(plan.dia, lang), 14); }
 
     // Қосымша 2
-    d.br(); d.h(A + '2. ' + L.a2, 2);
+    d.br(); d.h(A + '3. ' + L.a2, 2);
     band('А · ' + (lang === 'kz' ? 'Білу' : 'Знание'), 'E2F0D9');
     d.p('**1.** ' + L.matchT);
     var meanings = plan.mix.map(function (i) { return plan.terms[i][1]; });
@@ -946,46 +1034,46 @@ var LESSON = (function () {
     d.p('**2.** ' + L.mcqT);
     plan.mcqOrder.forEach(function (m, i) { d.p((i + 1) + ') ' + m.q, { after: 20 }); d.p(m.o.map(function (x, k) { return LT[k] + ') ' + x; }).join('      '), { ind: 300 }); });
     var ansMatch = plan.terms.map(function (v, i) { return (i + 1) + '—' + LT[plan.mix.indexOf(i)]; }).join(', ');
-    answersP('1) ' + ansMatch + '; 2) ' + plan.mcqOrder.map(function (m, i) { return (i + 1) + '—' + LT[m.a]; }).join(', ') + '.', [[L.pf1, plan.terms.length], [L.pf2, nM]]);
+    answersP('1) ' + ansMatch + '; 2) ' + plan.mcqOrder.map(function (m, i) { return (i + 1) + '—' + LT[m.a]; }).join(', ') + '.', [[L.pf1, plan.terms.length], [L.pf2, nM]], PT.t1);
 
     // Қосымша 3
-    d.br(); d.h(A + '3. ' + L.a3, 2);
+    d.br(); d.h(A + '4. ' + L.a3, 2);
     band('В · ' + (lang === 'kz' ? 'Қолдану, талдау' : 'Применение, анализ'), 'FFF2CC');
     d.p(L.orderT);
     d.table([[L.num, L.steps]].concat(plan.order.map(function (i, k) { return [{ c: '___', o: {} }, plan.steps[i]]; })), [900, 9300], { head: true });
     d.p(L.errT, { after: 40 });
     plan.errs.forEach(function (e, i) { d.p((i + 1) + '. ' + e[0], { after: 20 }); d.p(L.right, { ind: 300 }); });
-    answersP('1) ' + plan.order.map(function (si, k) { return (k + 1) + '→' + (si + 1); }).join(', ') + '; 2) ' + plan.errs.map(function (e, i) { return (i + 1) + ' – ' + e[1]; }).join('; ') + '.', [[L.pf3, 5], [L.pf4, plan.errs.length]]);
+    answersP('1) ' + plan.order.map(function (si, k) { return (k + 1) + '→' + (si + 1); }).join(', ') + '; 2) ' + plan.errs.map(function (e, i) { return (i + 1) + ' – ' + e[1]; }).join('; ') + '.', [[L.pf3, 5], [L.pf4, plan.errs.length]], PT.t2);
 
     // Қосымша 4
-    d.br(); d.h(A + '4. ' + L.a4, 2);
+    d.br(); d.h(A + '5. ' + L.a4, 2);
     band(lang === 'kz' ? 'Станциялар бойынша жұмыс' : 'Работа по станциям', 'FCE4D6');
     d.table([L.drillH].concat(plan.drills.map(function (x, i) { return [String(i + 1), x[0], x[1], '☐']; })), [1000, 5000, 3000, 1200], { head: true });
     d.p(L.peer, { after: 40 });
     var crit = plan.steps.slice(0, 4);
     d.table([L.peerH].concat(crit.map(function (c) { return [c, '']; })), [8800, 1400], { head: true });
-    answersP(lang === 'kz' ? 'орындау сапасы төмендегі критерийлер бойынша бағаланады: әр сәтті критерий – 1 балл.' : 'качество оценивается по критериям: каждый выполненный критерий – 1 балл.', [[L.pf5, plan.drills.length], [L.pf6, 2]].slice(0, 2));
+    answersP(lang === 'kz' ? 'орындау сапасы төмендегі критерийлер бойынша бағаланады: әр сәтті критерий – 1 балл.' : 'качество оценивается по критериям: каждый выполненный критерий – 1 балл.', [[L.pf5, plan.drills.length], [L.pf6, 2]].slice(0, 2), PT.t3);
 
     // Қосымша 5
-    d.br(); d.h(A + '5. ' + L.a5, 2);
+    d.br(); d.h(A + '6. ' + L.a5, 2);
     band('С · ' + (lang === 'kz' ? 'Бағалау, пікір' : 'Оценка, мнение'), 'EADCF8');
     d.p(L.tfT);
     d.table([[L.num, L.tfH[0], L.tfH[1]]].concat(plan.tf.map(function (x, i) { return [String(i + 1), x[0], '']; })), [700, 7700, 1800], { head: true });
     d.p(L.opinion, { after: 20 }); d.p('_____________________________________________________________________'); d.p('_____________________________________________________________________');
-    answersP(plan.tf.map(function (x, i) { return (i + 1) + '—' + (x[1] ? (lang === 'kz' ? 'Иә' : 'Да') : (lang === 'kz' ? 'Жоқ' : 'Нет')); }).join('; ') + '; ' + (lang === 'kz' ? 'пікір – жеке жауап (қиындық + оны жеңу жолы).' : 'мнение – индивидуальный ответ (трудность + способ преодоления).'), [[L.pf7, plan.tf.length], [L.pf8, 1], [L.pf9, 1]]);
+    answersP(plan.tf.map(function (x, i) { return (i + 1) + '—' + (x[1] ? (lang === 'kz' ? 'Иә' : 'Да') : (lang === 'kz' ? 'Жоқ' : 'Нет')); }).join('; ') + '; ' + (lang === 'kz' ? 'пікір – жеке жауап (қиындық + оны жеңу жолы).' : 'мнение – индивидуальный ответ (трудность + способ преодоления).'), [[L.pf7, plan.tf.length], [L.pf8, 1], [L.pf9, 1]], PT.t4);
 
     // Қосымша 6 (функционалдық сауаттылық)
-    d.br(); d.h(A + '6. ' + L.a6, 2);
+    d.br(); d.h(A + '7. ' + L.a6, 2);
     band(L.secFn + ': ' + name, 'DDEBF7');
     d.p(L.sit.replace('{n}', name));
     var wd = f.head.length === 2 ? [4000, 3000] : f.head.length === 3 ? [3000, 2500, 2500] : f.head.length === 4 && f.head[1] === '1' ? [2800, 2000, 2000, 2000] : [2600, 2600, 2600, 2600];
     d.table([f.head].concat(f.rows), wd, { head: true });
     await addImg(barSvg(f.chart.t, f.chart.l, f.chart.v, f.chart.u), 14);
     f.qs.forEach(function (x, i) { d.p((i + 1) + ') ' + x[0], { after: 20 }); d.p('______________________________', { ind: 300 }); });
-    answersP(f.qs.map(function (x, i) { return (i + 1) + ') ' + x[1]; }).join('; ') + '.', [[L.pfa, f.qs.length - 1], [L.pfb, 1], [L.pfc, 1]].slice(0, 3).map(function (x, i) { return x; }));
+    answersP(f.qs.map(function (x, i) { return (i + 1) + ') ' + x[1]; }).join('; ') + '.', [[L.pfa, f.qs.length - 1], [L.pfb, 1], [L.pfc, 1]].slice(0, 3), PT.t5);
 
     // Қосымша 7
-    d.br(); d.h(A + '7. ' + L.a7, 2);
+    d.br(); d.h(A + '8. ' + L.a7, 2);
     band(L.safeH, 'FCE4D6');
     d.p(L.safeT);
     d.table([L.safeH2].concat(plan.safe.map(function (s) { return [s, '☐']; })), [8800, 1400], { head: true });
@@ -994,15 +1082,18 @@ var LESSON = (function () {
       d.p(L.xT.replace('{x}', plan.x), { after: 40 });
       L.xQ.forEach(function (x, i) { d.p((i + 1) + ') ' + x, { after: 20 }); d.p('______________________________', { ind: 300 }); });
       dd.push([lang === 'kz' ? 'Қауіпті дұрыс анықтайды' : 'Верно определяет опасность', 1], [lang === 'kz' ? 'Әрекеттер ретін дұрыс жазады' : 'Верно записывает порядок действий', 1], [lang === 'kz' ? '112 қызметіне дұрыс хабарласады' : 'Верно называет службу 112', 1]);
-      answersP(lang === 'kz' ? L.xA : '', dd);
-    } else answersP(lang === 'kz' ? 'барлық ережелер орындалады; нәтиже – жеке бақылау.' : 'все правила выполняются; результат – индивидуальный контроль.', dd);
+      answersP(lang === 'kz' ? L.xA : '', dd, PT.safe);
+    } else answersP(lang === 'kz' ? 'барлық ережелер орындалады; нәтиже – жеке бақылау.' : 'все правила выполняются; результат – индивидуальный контроль.', dd, PT.safe);
 
     // Қосымша 8
-    d.br(); d.h(A + '8. ' + L.a8, 2);
+    d.br(); d.h(A + '9. ' + L.a8, 2);
     var sheet = [[lang === 'kz' ? 'Тапсырма' : 'Задание', lang === 'kz' ? 'Ең жоғары балл' : 'Макс. балл', lang === 'kz' ? 'Менің балым' : 'Мой балл']];
-    sheet.push([A + '2 · №1', String(p1t), '']); sheet.push([A + '3 · №2', String(p2), '']); sheet.push([A + '4 · №3', String(p3), '']); sheet.push([A + '5 · №4', String(p4), '']); sheet.push([A + '6 · №5', String(p5), '']); sheet.push([A + '7', String(pS), '']);
-    sheet.push([{ c: L.total, o: { b: true } }, { c: String(p1t + p2 + p3 + p4 + p5 + pS), o: { b: true } }, '']);
+    sheet.push([A + '1 · ' + (lang === 'kz' ? 'Алдыңғы білім' : 'Предыдущие знания'), String(PT.pre), '']);
+    sheet.push([A + '3 · №1', String(PT.t1), '']); sheet.push([A + '4 · №2', String(PT.t2), '']); sheet.push([A + '5 · №3', String(PT.t3), '']); sheet.push([A + '6 · №4', String(PT.t4), '']); sheet.push([A + '7 · №5', String(PT.t5), '']); sheet.push([A + '8', String(PT.safe), '']);
+    sheet.push([{ c: L.total, o: { b: true } }, { c: '10', o: { b: true } }, '']);
     d.table(sheet, [5200, 2500, 2500], { head: true });
+    d.p('**' + (lang === 'kz' ? 'Рефлексия' : 'Рефлексия') + ':**');
+    L.reflect.forEach(function (x) { d.p('– ' + x, { ind: 200 }); });
 
     var bytes = d.build();
     bytes.html = d.toHtml();
