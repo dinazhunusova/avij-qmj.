@@ -123,6 +123,16 @@
   },
   {
    "source": "/(.*)",
+   "has": [
+    {
+     "type": "host",
+     "value": "mametzhan-qmj.vercel.app"
+    }
+   ],
+   "destination": "/mametzhan/$1"
+  },
+  {
+   "source": "/(.*)",
    "destination": "/sharapatova/$1"
   }
  ]
