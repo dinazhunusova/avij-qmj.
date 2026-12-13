@@ -113,6 +113,16 @@
   },
   {
    "source": "/(.*)",
+   "has": [
+    {
+     "type": "host",
+     "value": "ausarova-qmj.vercel.app"
+    }
+   ],
+   "destination": "/ausarova/$1"
+  },
+  {
+   "source": "/(.*)",
    "destination": "/sharapatova/$1"
   }
  ]
