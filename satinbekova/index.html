@@ -137,23 +137,32 @@ textarea{min-height:120px;resize:vertical}
 
   <div class="inapp" id="inapp" hidden><b>Қосымша WhatsApp ішінде ашылды</b><span id="inappTxt">Word файлы дұрыс жүктелуі үшін браузерде ашыңыз.</span><button class="go2" type="button" id="toChrome" hidden>Chrome-да ашу</button></div>
   <details class="install" id="install">
-    <summary><span class="ic" aria-hidden="true">↓</span><span><b>Телефонға орнату</b><small>Android және iPhone · бір рет қана</small></span></summary>
-    <button class="instbtn" type="button" id="instBtn" hidden>📲 Телефонға орнату</button>
+    <summary><span class="ic" aria-hidden="true">↓</span><span><b>Телефонға / компьютерге орнату</b><small>Android, iPhone, Windows, Mac · бір рет қана</small></span></summary>
+    <button class="instbtn" type="button" id="instBtn">📲 Телефонға орнату (Android)</button><button class="instbtn" type="button" id="instPc">💻 Компьютерге орнату</button><p class="hint" id="instMsg" hidden></p>
     <p class="hint">Басты экранға бір рет қосыңыз, кейін «<span id="appn">Физика ҚМЖ</span>» белгішесін басып ашасыз.</p>
-    <h3 class="os">Android (Samsung т.б.)</h3>
+    <h3 class="os" id="osAnd">Android (Samsung т.б.)</h3>
     <ol class="steps">
       <li>Сілтемені <b>Chrome</b> браузерінде ашыңыз.</li>
       <li>Жоғарғы оң жақтағы <b>⋮</b> (үш нүкте) мәзірін басыңыз.</li>
       <li><b>«Қосымшаны орнату»</b> немесе <b>«Басты экранға қосу»</b> пунктін таңдаңыз.</li>
       <li><b>«Орнату»</b> / <b>«Қосу»</b> батырмасын басыңыз.</li>
     </ol>
-    <h3 class="os">iPhone / iPad</h3>
+    <h3 class="os" id="osIos">iPhone / iPad</h3>
     <ol class="steps">
       <li>Сілтемені <b>Safari</b> браузерінде ашыңыз.</li>
       <li>Төмендегі <b>«Бөлісу»</b> батырмасын (жоғары бағытталған нұсқары бар шаршы) басыңыз.</li>
       <li>Тізімді төмен сырғытып, <b>«Басты экранға қосу»</b> (На экран «Домой») таңдаңыз.</li>
       <li>Жоғарғы оң жақтағы <b>«Қосу»</b> батырмасын басыңыз.</li>
     </ol>
+    <h3 class="os" id="osPc">Компьютер (Windows / Mac)</h3>
+    <ol class="steps">
+      <li>Сілтемені <b>Google Chrome</b> немесе <b>Microsoft Edge</b> браузерінде ашыңыз.</li>
+      <li>Жоғарыдағы <b>«💻 Компьютерге орнату»</b> батырмасын басыңыз <i>немесе</i> мекенжай жолының оң жағындағы <b>⊕ / «Орнату»</b> белгішесін басыңыз.</li>
+      <li>Белгіше көрінбесе: Chrome-да <b>⋮</b> → <b>«Сақтау және бөлісу»</b> → <b>«Бетті қолданба ретінде орнату»</b>; Edge-де <b>⋯</b> → <b>«Қолданбалар»</b> → <b>«Осы сайтты қолданба ретінде орнату»</b>.</li>
+      <li><b>«Орнату»</b> батырмасын басыңыз – жұмыс үстелінде және «Пуск» мәзірінде белгіше пайда болады.</li>
+      <li>Mac, Safari: <b>Файл</b> → <b>«Dock-қа қосу»</b>.</li>
+    </ol>
+    <p class="note">Компьютерде Word файлы <b>«Жүктелгендер»</b> (Загрузки) бумасына сақталады.</p>
     <p class="warn">WhatsApp ішінде ашылса, алдымен сыртқы браузерге шығыңыз: Android-та ⋮ → <b>«Chrome-да ашу»</b>, iPhone-да <b>«Safari-де ашу»</b>.</p>
     <p class="note"><b>Word файлы</b> Android-та <b>«Жүктелгендер»</b> (Загрузки) бумасына, iPhone-да <b>«Файлдар»</b> (Файлы) қосымшасына сақталады. Оны Word, WPS Office немесе Pages арқылы ашыңыз.</p>
   </details>
@@ -2316,9 +2325,12 @@ var LESSON = (function () {
     else if(isIOS){el('inappTxt').innerHTML='Төменгі оң жақтағы <b>⋯</b> немесе <b>⤴</b> белгісін басып, <b>«Safari-де ашу»</b> таңдаңыз.';}
   }
   var dp=null;
-  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;var b=el('instBtn');b.hidden=false;var d=el('install');if(d&&!standalone)d.open=true;});
-  el('instBtn').addEventListener('click',function(){if(!dp)return;dp.prompt();dp.userChoice.then(function(){dp=null;el('instBtn').hidden=true;});});
-  window.addEventListener('appinstalled',function(){el('instBtn').hidden=true;var d=el('install');if(d)d.open=false;});
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;var d=el('install');if(d&&!standalone)d.open=true;});
+  function instGo(sec,txt){if(dp){dp.prompt();dp.userChoice.then(function(){dp=null;});return;}var d=el('install');if(d)d.open=true;var m=el('instMsg');if(m){m.hidden=false;m.innerHTML=txt;}var h=el(sec);if(h&&h.scrollIntoView)h.scrollIntoView({behavior:'smooth',block:'start'});}
+  var isIos=/iPhone|iPad|iPod/i.test(navigator.userAgent),isMob=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  el('instBtn').addEventListener('click',function(){instGo(isIos?'osIos':'osAnd',isIos?'iPhone-да төмендегі нұсқаулықты орындаңыз (Safari → «Бөлісу» → «Басты экранға қосу»).':'Браузер орнату терезесін ашпады. Төмендегі қадамдарды орындаңыз: Chrome → ⋮ → «Қосымшаны орнату».');});
+  el('instPc').addEventListener('click',function(){instGo('osPc',isMob?'Бұл батырма компьютерге арналған. Сілтемені компьютердегі Chrome немесе Edge-де ашыңыз.':'Мекенжай жолының оң жағындағы ⊕ белгішесін басыңыз немесе төмендегі қадамдарды орындаңыз.');});
+  window.addEventListener('appinstalled',function(){var d=el('install');if(d)d.open=false;});
   if(standalone){var d=el('install');if(d)d.hidden=true;}
   if('serviceWorker' in navigator && location.protocol==='https:'){
     navigator.serviceWorker.register('sw.js').then(function(r){
