@@ -133,6 +133,16 @@
   },
   {
    "source": "/(.*)",
+   "has": [
+    {
+     "type": "host",
+     "value": "satinbekova-qmj.vercel.app"
+    }
+   ],
+   "destination": "/satinbekova/$1"
+  },
+  {
+   "source": "/(.*)",
    "destination": "/sharapatova/$1"
   }
  ]
