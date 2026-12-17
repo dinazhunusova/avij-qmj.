@@ -146,10 +146,20 @@
    "has": [
     {
      "type": "host",
-     "value": "ordabekova-qmj.vercel.app"
+     "value": "ordabekova-zabira-qmj.vercel.app"
     }
    ],
-   "destination": "/ordabekova/$1"
+   "destination": "/ordabekova-z/$1"
+  },
+  {
+   "source": "/(.*)",
+   "has": [
+    {
+     "type": "host",
+     "value": "ordabekova-nazira-qmj.vercel.app"
+    }
+   ],
+   "destination": "/ordabekova-n/$1"
   },
   {
    "source": "/(.*)",
