@@ -6,8 +6,8 @@
  "scope": "./",
  "display": "standalone",
  "orientation": "portrait",
- "background_color": "#eef2f7",
- "theme_color": "#3b5b8a",
+ "background_color": "#dbe6fc",
+ "theme_color": "#1d4fd1",
  "description": "Қысқа мерзімді жоспар (ҚМЖ) – Word форматында",
  "icons": [
   {
