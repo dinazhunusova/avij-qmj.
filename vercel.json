@@ -143,6 +143,16 @@
   },
   {
    "source": "/(.*)",
+   "has": [
+    {
+     "type": "host",
+     "value": "ordabekova-qmj.vercel.app"
+    }
+   ],
+   "destination": "/ordabekova/$1"
+  },
+  {
+   "source": "/(.*)",
    "destination": "/sharapatova/$1"
   }
  ]
